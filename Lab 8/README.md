@@ -1110,3 +1110,4 @@ Mặc dù chưa thực hiện các nhiệm vụ DNS Spoofing và Cache Poisoning
 | Hình 9 | Lỗi named.conf.local | Thiếu dấu đóng cấu hình |
 
 **Kết thúc báo cáo LAB 8 – Local DNS Attack.**
+link YT: https://youtu.be/2_ApFv31GIc?si=Lt3W6AMDGRMqm-ry
