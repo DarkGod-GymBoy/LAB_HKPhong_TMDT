@@ -4,100 +4,141 @@
 
 - **Họ tên:** Huỳnh Khánh Phong
 - **MSSV:** 1150070034
-- **Tên bài Lab:** Lab 8 – Local DNS Attack: DNS Spoofing và DNS Cache Poisoning trong mạng ảo cô lập.
-- **Môi trường thực hành:** VMware Workstation.
-- **Hình thức:** Thực hành cá nhân, kế thừa cấu hình từ LAB 6 và LAB 7.
-- **Mục tiêu:** Thực hiện một phần LAB 8, tập trung xây dựng DNS Server, cấu hình máy Victim, phân giải tên miền và phân tích gói DNS bằng Wireshark.
+- **Tên bài Lab:** LAB 8 – Local DNS Attack: DNS Spoofing và DNS Cache Poisoning trong mạng ảo cô lập.
+- **Môi trường ảo hóa:** VMware Workstation.
+- **Hình thức thực hiện:** Cá nhân.
+- **Mô hình triển khai:** Kế thừa môi trường LAB 6 và LAB 7, sử dụng 3 máy ảo.
 
-**Phạm vi thực hiện:** Hoàn thành phần cấu hình và kiểm thử DNS Baseline nội bộ. Các nhiệm vụ DNS Spoofing và Cache Poisoning chưa được triển khai.
+**Mục tiêu thực hành:**
+
+- Xây dựng mạng DNSLAB phục vụ kiểm thử DNS trong môi trường ảo.
+- Cài đặt và cấu hình DNS-SERVER BIND9.
+- Kiểm tra khả năng phân giải tên miền từ Windows 11.
+- Sử dụng Wireshark để phân tích DNS Query và DNS Response.
+- Thực hiện Task 1 – HOSTS-file Redirection.
+- Phân tích sự khác biệt giữa phân giải tên miền qua file hosts và DNS Server.
+- Ghi nhận lỗi, kết quả kiểm thử và các biện pháp phòng thủ.
+
+**Phạm vi hoàn thành:** Đã thực hiện cấu hình DNS-SERVER, kiểm thử DNS Baseline nội bộ và Task 1 – HOSTS-file Redirection. Chưa triển khai Task 2 – Direct DNS Spoofing và Task 3 – DNS Cache Poisoning.
 
 ---
 
-## 2. Môi trường thực hành và quá trình chuẩn bị
+## 2. Môi trường thực hành và chuẩn bị
 
-### 2.1. Mô hình hệ thống
+### 2.1. Danh sách máy ảo
 
-Bài thực hành được triển khai trên VMware Workstation với 3 máy ảo đã sử dụng trong LAB 6 và LAB 7.
+Hệ thống được triển khai trên VMware Workstation với 3 máy ảo:
 
-**Danh sách máy ảo:**
+**1. HKPhong_FreeBSD – pfSense 2.7.2**
 
-**1. HKPhong_FreeBSD (pfSense 2.7.2)**
+Đóng vai trò Firewall và Gateway trung tâm, quản lý các vùng mạng:
 
-Đóng vai trò Firewall và Gateway trung tâm của hệ thống.
+- WAN: Kết nối Internet thông qua NAT.
+- MGMT: `192.168.56.254/24` – phục vụ quản trị pfSense.
+- LAN: `10.6.0.0/24` – mạng nội bộ từ LAB 6–7.
+- DMZ: `172.16.6.0/24` – mạng chứa các dịch vụ máy chủ.
+- DNSLAB: `10.9.0.0/24` – mạng dành riêng cho LAB 8.
 
-Các mạng kế thừa từ LAB 6–7:
+Địa chỉ interface DNSLAB trên pfSense được thiết lập là `10.9.0.1/24`.
 
-- **WAN:** Kết nối NAT ra Internet.
-- **MGMT:** `192.168.56.254/24` – phục vụ quản trị pfSense.
-- **LAN:** `10.6.0.1/24` – mạng nội bộ.
-- **DMZ:** `172.16.6.1/24` – mạng dành cho các dịch vụ máy chủ.
-- **DNSLAB:** Dải mạng `10.9.0.0/24` được sử dụng cho bài thực hành LAB 8; địa chỉ gateway dự kiến theo đề là `10.9.0.1/24`.
+**2. KALI_HKPhong – Kali Linux**
 
-**2. KALI_HKPhong (Kali Linux)**
+Trong LAB 6–7, Kali được sử dụng để triển khai Web Proxy và Web Server.
 
-Trong LAB 6–7, Kali Linux được sử dụng để triển khai các dịch vụ Nginx, Squid Proxy, E2Guardian và ClamAV.
+Trong LAB 8, Kali được sử dụng làm DNS-SERVER và đồng thời chạy trang Fake Web cho Task 1.
 
-Trong LAB 8, Kali được điều chỉnh để đảm nhiệm vai trò DNS-SERVER thay cho Ubuntu Server trong tài liệu gốc.
+- DNS-SERVER: `10.9.0.10/24`.
+- Fake Web Task 1: `10.9.0.200/24`.
+- Card mạng DNSLAB: `eth0`.
+- Dịch vụ DNS: BIND9 (`named.service`).
+- Web Server mô phỏng: Python HTTP Server.
+- Công cụ kiểm thử: `dig`, `named-checkconf`, `named-checkzone`, `tcpdump`, Wireshark.
 
-- IP DNS-SERVER: `10.9.0.10/24`.
-- Dịch vụ DNS: BIND9.
-- Giao diện mạng thực tế: `eth0`.
-- Công cụ kiểm thử: `dig`, `named-checkconf`, `named-checkzone`, Wireshark.
+**3. W11_HKPhong – Windows 11**
 
-**3. W11_HKPhong (Windows 11)**
+Đóng vai trò Victim – máy khách thực hiện truy vấn DNS và kiểm tra kết quả chuyển hướng tên miền.
 
-Đóng vai trò Victim – máy khách gửi truy vấn DNS.
-
-- IP theo mô hình LAB 8: `10.9.0.100/24`.
+- IP Address: `10.9.0.100/24`.
 - DNS Server: `10.9.0.10`.
-- Công cụ kiểm thử: CMD, `ping`, `nslookup`.
+- Công cụ: CMD, Microsoft Edge, `ping`, `nslookup`, `curl.exe`.
 
-### 2.2. Điều chỉnh so với mô hình LAB 8 gốc
+### 2.2. Mô hình mạng DNSLAB
 
-Theo tài liệu LAB 8, hệ thống gồm pfSense, Ubuntu DNS-SERVER, Ubuntu Victim, Kali Attacker và các dịch vụ trong DMZ.
+LAB 8 sử dụng mạng riêng VMnet4 – Host-only:
 
-Tuy nhiên, môi trường thực tế chỉ có 3 máy ảo. Vì vậy, tiến hành điều chỉnh:
+| Thành phần | Địa chỉ IP | Chức năng |
+|---|---|---|
+| pfSense DNSLAB | `10.9.0.1` | Gateway DNSLAB |
+| Kali DNS-SERVER | `10.9.0.10` | DNS hợp lệ |
+| Windows 11 | `10.9.0.100` | Victim |
+| Kali Fake Web | `10.9.0.200` | Web mô phỏng chuyển hướng |
+| DMZ-WEB | `172.16.6.10` | Địa chỉ Web hợp lệ trong DNS |
+| AUTH-DNS | `172.16.6.20` | DNS mô phỏng dự kiến cho các task sau |
 
-- Kali Linux đảm nhiệm vai trò DNS-SERVER.
-- Windows 11 đảm nhiệm vai trò Victim.
-- pfSense tiếp tục được sử dụng làm Firewall và Gateway.
-- Chưa triển khai máy Kali Attacker độc lập.
-- Chưa triển khai dịch vụ AUTH-DNS mô phỏng riêng.
+**Điều chỉnh so với tài liệu gốc:**
 
-Việc điều chỉnh giúp tận dụng môi trường sẵn có, hạn chế cài đặt thêm máy ảo và tập trung hoàn thành các nội dung cấu hình DNS, kiểm thử kết nối và phân tích gói tin.
+Mô hình gốc yêu cầu nhiều máy ảo gồm pfSense, DNS-SERVER, Victim, Attacker và AUTH-DNS.
 
-**Lưu ý:** Kết nối DNS giữa Kali và Windows đã được kiểm chứng. Tuy nhiên, chưa có đầy đủ ảnh xác nhận interface DNSLAB và toàn bộ Firewall Rules trên pfSense, nên chưa thể kết luận phần cấu hình cô lập mạng đã được kiểm thử hoàn chỉnh.
+Do môi trường hiện tại chỉ có 3 máy ảo nên Kali Linux được sử dụng đồng thời làm DNS-SERVER và Fake Web.
 
-### 2.3. Chuẩn bị bộ tài nguyên DNS-SERVER
+Cách triển khai này phù hợp để chứng minh Task 1 – HOSTS-file Redirection nhưng chưa đáp ứng đầy đủ yêu cầu Attacker độc lập cho Task 2 và Task 3.
 
-Sử dụng bộ tài nguyên `01_DNS_SERVER` được cung cấp trong LAB 8, gồm:
+### 2.3. Chuẩn bị mạng VMware
 
-- `named.conf.options`: Cấu hình hoạt động và phạm vi truy vấn của BIND9.
-- `named.conf.local`: Khai báo Forward Zone, Reverse Zone và Forwarding.
-- `db.lab9.test`: Chứa các bản ghi phân giải tên miền thành địa chỉ IP.
-- `db.10.9.0`: Chứa các bản ghi phân giải ngược IP thành tên miền.
-- `README.txt`: Hướng dẫn sử dụng và kiểm tra cấu hình.
+Trong VMware Workstation, mở:
 
-Các file cấu hình được chép vào thư mục `/etc/bind/` trên Kali Linux.
+`Edit → Virtual Network Editor`
+
+Tạo mạng VMnet4 với các thông số:
+
+- Network Type: Host-only.
+- Subnet IP: `10.9.0.0`.
+- Subnet Mask: `255.255.255.0`.
+
+Gắn card VMnet4 vào các máy ảo tham gia DNSLAB.
+
+Trên pfSense, tạo interface DNSLAB và cấu hình địa chỉ `10.9.0.1/24`.
+
+### 2.4. Chuẩn bị Firewall Rules trên pfSense
+
+Cấu hình các quy tắc DNSLAB nhằm kiểm soát lưu lượng giữa DNSLAB, LAN và DMZ.
+
+Các quy tắc được thiết lập trong quá trình thực hành gồm:
+
+| STT | Action | Source | Destination | Protocol/Port |
+|---|---|---|---|---|
+| 1 | Pass | 10.9.0.10 | 172.16.6.20 | TCP/UDP 53 |
+| 2 | Pass | 10.9.0.0/24 | 172.16.6.10 | TCP 80 |
+| 3 | Block + Log | 10.9.0.0/24 | 10.6.0.0/24 | Any |
+| 4 | Block + Log | 10.9.0.0/24 | 192.168.56.0/24 | Any |
+| 5 | Block + Log | 10.9.0.0/24 | Any | Any |
+
+Mục tiêu của các quy tắc là hạn chế lưu lượng từ DNSLAB truy cập trực tiếp các vùng mạng khác.
+
+**Lưu ý kiểm chứng:** Báo cáo đã có ảnh cấu hình các rule trên pfSense. Tuy nhiên, chưa có đầy đủ bằng chứng kiểm thử từng rule sau khi Apply Changes, nên phần xác nhận hiệu lực cô lập mạng chưa được xem là hoàn thành toàn bộ.
 
 ---
 
-## 3. Các bước thực hành LAB 8 và kết quả
+## 3. Cài đặt và cấu hình DNS-SERVER BIND9
 
-### 3.1. Cài đặt và cấu hình DNS-SERVER BIND9 (Đã hoàn thành)
+### 3.1. Chuẩn bị bộ tài nguyên 01_DNS_SERVER
 
-**Thực hiện:**
+Sử dụng các file cấu hình được cung cấp:
 
-Trên Kali Linux, tiến hành cài đặt BIND9 và các công cụ kiểm thử DNS.
+- `named.conf.options`
+- `named.conf.local`
+- `db.lab9.test`
+- `db.10.9.0`
+- `README.txt`
 
-Các lệnh sử dụng:
+Trên Kali Linux, cài đặt các gói cần thiết:
 
 ```bash
 sudo apt update
-sudo apt install -y bind9 bind9-utils dnsutils
+sudo apt install -y bind9 bind9-utils dnsutils tcpdump
 ```
 
-Sau khi cài đặt, tiến hành sao lưu các file cấu hình mặc định:
+Sao lưu cấu hình BIND9:
 
 ```bash
 sudo cp /etc/bind/named.conf.options /etc/bind/named.conf.options.bak
@@ -113,33 +154,21 @@ sudo cp db.lab9.test /etc/bind/
 sudo cp db.10.9.0 /etc/bind/
 ```
 
-**Cấu hình Forward Zone:**
+### 3.2. Cấu hình Forward Zone và Reverse Zone
 
-Trong file `named.conf.local`, khai báo:
+Trong file `/etc/bind/named.conf.local`, khai báo:
 
 ```conf
 zone "lab9.test" {
     type master;
     file "/etc/bind/db.lab9.test";
 };
-```
 
-Forward Zone được sử dụng để phân giải tên miền như `www.lab9.test` thành địa chỉ IPv4.
-
-**Cấu hình Reverse Zone:**
-
-```conf
 zone "0.9.10.in-addr.arpa" {
     type master;
     file "/etc/bind/db.10.9.0";
 };
-```
 
-Reverse Zone cho phép phân giải ngược địa chỉ IP trong mạng `10.9.0.0/24`.
-
-**Cấu hình Forwarding theo tài liệu:**
-
-```conf
 zone "external.lab9.test" {
     type forward;
     forward only;
@@ -147,29 +176,31 @@ zone "external.lab9.test" {
 };
 ```
 
-Địa chỉ `172.16.6.20` được sử dụng cho AUTH-DNS mô phỏng trong tài liệu gốc.
+**Giải thích:**
 
-Ở giai đoạn hiện tại, phần Forwarding này chưa được kiểm thử vì chưa triển khai dịch vụ AUTH-DNS tương ứng.
+- Forward Zone `lab9.test`: Phân giải tên miền sang địa chỉ IP.
+- Reverse Zone `0.9.10.in-addr.arpa`: Phân giải ngược IP sang tên miền.
+- Forward Zone `external.lab9.test`: Chuyển truy vấn đến AUTH-DNS mô phỏng.
 
-### 3.2. Kiểm tra cú pháp và DNS Zone (Đã hoàn thành)
+Riêng Forward Zone `external.lab9.test` chưa được kiểm thử đầy đủ vì chưa triển khai AUTH-DNS tại `172.16.6.20`.
 
-Sau khi chỉnh sửa các file cấu hình, tiến hành kiểm tra bằng các lệnh:
+### 3.3. Kiểm tra cấu hình BIND9
+
+Sau khi chỉnh sửa cấu hình, chạy:
 
 ```bash
 sudo named-checkconf
 ```
 
-Lệnh kiểm tra cấu trúc cấu hình BIND9.
+**Kết quả:** Không xuất hiện lỗi cú pháp.
 
-**Kết quả:** Không xuất hiện thông báo lỗi.
-
-Tiếp tục kiểm tra Forward Zone:
+Kiểm tra Forward Zone:
 
 ```bash
 sudo named-checkzone lab9.test /etc/bind/db.lab9.test
 ```
 
-**Kết quả:**
+Kết quả:
 
 ```text
 zone lab9.test/IN: loaded serial 2026101101
@@ -182,145 +213,101 @@ Kiểm tra Reverse Zone:
 sudo named-checkzone 0.9.10.in-addr.arpa /etc/bind/db.10.9.0
 ```
 
-**Kết quả:** Zone được tải thành công và hiển thị `OK`.
+Kết quả hiển thị `OK`.
 
-Sau đó khởi động dịch vụ DNS:
+Sau đó khởi động lại BIND9:
 
 ```bash
 sudo systemctl restart named
 sudo systemctl status named --no-pager
 ```
 
-**Kết quả:**
+Kết quả:
 
 ```text
 named.service - BIND Domain Name Server
 Active: active (running)
 ```
 
-**Đánh giá:** BIND9 đã khởi động thành công và các file cấu hình DNS hợp lệ về cú pháp.
+**Đánh giá:** Dịch vụ BIND9 đã được cấu hình và khởi động thành công.
 
-**Hình 1:** Kết quả kiểm tra `named-checkconf`, `named-checkzone` và trạng thái `named.service` hoạt động.
+### 3.4. Kiểm tra DNS bằng DIG
 
-### 3.3. Kiểm tra phân giải tên miền bằng DIG (Đã hoàn thành)
-
-Sau khi DNS-SERVER hoạt động, thực hiện kiểm tra các bản ghi DNS trên Kali.
-
-**Kiểm tra DNS Server:**
+Trên Kali Linux, thực hiện các truy vấn:
 
 ```bash
 dig @10.9.0.10 ns.lab9.test +short
-```
-
-Kết quả:
-
-```text
-10.9.0.10
-```
-
-**Kiểm tra Web Server:**
-
-```bash
 dig @10.9.0.10 www.lab9.test +short
-```
-
-Kết quả:
-
-```text
-172.16.6.10
-```
-
-**Kiểm tra Portal:**
-
-```bash
 dig @10.9.0.10 portal.lab9.test +short
-```
-
-Kết quả:
-
-```text
-172.16.6.10
-```
-
-**Kiểm tra Reverse DNS:**
-
-```bash
 dig @10.9.0.10 -x 10.9.0.10 +short
 ```
 
-Kết quả:
+**Kết quả thực tế:**
 
-```text
-ns.lab9.test.
-```
+| Truy vấn | Kết quả |
+|---|---|
+| `ns.lab9.test` | `10.9.0.10` |
+| `www.lab9.test` | `172.16.6.10` |
+| `portal.lab9.test` | `172.16.6.10` |
+| Reverse `10.9.0.10` | `ns.lab9.test.` |
 
-**Tổng hợp kết quả:**
+**Đánh giá:** Forward DNS và Reverse DNS đều hoạt động đúng với các bản ghi đã khai báo.
 
-| Tên miền hoặc IP truy vấn | Kết quả | Trạng thái |
-|---|---|---|
-| `ns.lab9.test` | `10.9.0.10` | Thành công |
-| `www.lab9.test` | `172.16.6.10` | Thành công |
-| `portal.lab9.test` | `172.16.6.10` | Thành công |
-| Reverse `10.9.0.10` | `ns.lab9.test.` | Thành công |
+### 3.5. Kiểm tra cổng DNS
 
-**Đánh giá:** DNS-SERVER BIND9 đã phân giải thành công cả Forward DNS và Reverse DNS. Các bản ghi trả về đúng với dữ liệu đã khai báo.
-
-**Hình 2:** Kết quả bốn lệnh `dig` trên Kali Linux.
-
-### 3.4. Kiểm tra địa chỉ IP và cổng DNS (Đã hoàn thành)
-
-Trên Kali Linux, thực hiện:
+Kiểm tra địa chỉ IP của Kali:
 
 ```bash
 ip -br addr
 ```
 
-**Kết quả thực tế:**
+Kết quả ghi nhận:
 
 ```text
-lo      127.0.0.1/8
-eth0    10.9.0.10/24
+eth0    UP    10.9.0.10/24
 ```
 
-Tiếp tục kiểm tra dịch vụ DNS đang lắng nghe trên cổng 53:
+Kiểm tra BIND9:
 
 ```bash
 sudo ss -lunpt | grep ':53'
 ```
 
-Kết quả cho thấy tiến trình `named` đang sử dụng cổng DNS 53, trong đó có địa chỉ `10.9.0.10:53`.
+Kết quả cho thấy tiến trình `named` đang lắng nghe trên cổng DNS 53.
 
-**Đánh giá:** DNS-SERVER có địa chỉ IP đúng với mô hình LAB 8 và dịch vụ BIND9 đang lắng nghe để tiếp nhận các truy vấn.
+**Kết luận:** DNS-SERVER đã sẵn sàng tiếp nhận truy vấn từ Windows 11.
 
-**Hình 3:** Địa chỉ IP Kali và kết quả kiểm tra cổng DNS 53.
+---
 
-### 3.5. Cấu hình và kiểm thử Windows 11 Victim (Đã hoàn thành)
+## 4. Cấu hình Windows 11 và kiểm tra DNS Baseline
 
-Máy Windows 11 được sử dụng làm Victim để gửi truy vấn đến DNS-SERVER.
+### 4.1. Cấu hình IP trên Windows 11
 
-**Thông số mạng theo mô hình:**
+Trên máy `W11_HKPhong`, cấu hình mạng:
 
-- IP Address: `10.9.0.100`.
+- IPv4 Address: `10.9.0.100`.
 - Subnet Mask: `255.255.255.0`.
-- DNS Server: `10.9.0.10`.
+- Preferred DNS Server: `10.9.0.10`.
 
-**Kiểm tra kết nối:**
+### 4.2. Kiểm tra kết nối đến DNS-SERVER
 
-Trên Windows 11, mở CMD và chạy:
+Mở CMD:
 
 ```cmd
 ping 10.9.0.10
 ```
 
-**Kết quả:**
+Kết quả:
 
 ```text
 Packets: Sent = 4, Received = 4, Lost = 0 (0% loss)
 ```
 
-Kết quả chứng minh Windows 11 đã kết nối thành công đến Kali DNS-SERVER qua mạng nội bộ.
+Windows 11 kết nối thành công đến Kali.
 
-**Kiểm tra phân giải tên miền:**
+### 4.3. Kiểm tra phân giải tên miền
+
+Thực hiện:
 
 ```cmd
 nslookup www.lab9.test 10.9.0.10
@@ -329,10 +316,10 @@ nslookup www.lab9.test 10.9.0.10
 Kết quả:
 
 ```text
-Server: ns.lab9.test
+Server:  ns.lab9.test
 Address: 10.9.0.10
 
-Name: www.lab9.test
+Name:    www.lab9.test
 Address: 172.16.6.10
 ```
 
@@ -345,27 +332,17 @@ nslookup portal.lab9.test 10.9.0.10
 Kết quả:
 
 ```text
-Server: ns.lab9.test
-Address: 10.9.0.10
-
-Name: portal.lab9.test
+Name:    portal.lab9.test
 Address: 172.16.6.10
 ```
 
-**Đánh giá:**
+**Đánh giá:** Windows 11 đã gửi truy vấn DNS đến Kali và nhận được các bản ghi hợp lệ.
 
-- Windows 11 kết nối thành công đến DNS-SERVER.
-- DNS-SERVER xử lý được truy vấn từ máy khách.
-- Hai tên miền được phân giải thành địa chỉ IP đúng theo cấu hình.
-- Quá trình truyền nhận DNS giữa Kali và Windows hoạt động bình thường.
+---
 
-**Hình 4:** Windows 11 thực hiện Ping và NSLookup thành công.
+## 5. Phân tích DNS Query và DNS Response bằng Wireshark
 
-### 3.6. Bắt và phân tích gói DNS bằng Wireshark (Đã hoàn thành)
-
-Đây là phần thực hành thuộc mục F – Baseline và bắt gói DNS.
-
-**Thực hiện:**
+### 5.1. Bắt gói DNS
 
 Trên Kali Linux, mở Wireshark:
 
@@ -373,54 +350,46 @@ Trên Kali Linux, mở Wireshark:
 wireshark
 ```
 
-Chọn card mạng `eth0`, bắt đầu Capture.
+Chọn interface `eth0` và bắt đầu Capture.
 
-Nhập Display Filter:
+Sử dụng Display Filter:
 
 ```text
 dns
 ```
 
-Trên Windows 11, gửi truy vấn:
+Trên Windows 11, chạy:
 
 ```cmd
 nslookup www.lab9.test 10.9.0.10
 ```
 
-Wireshark ghi nhận các gói DNS Query và DNS Response giữa Windows 11 và Kali Linux.
+Wireshark ghi nhận được DNS Query và DNS Response.
 
-#### 3.6.1. Kiểm tra truy vấn DNS loại AAAA
+### 5.2. Phân tích truy vấn loại AAAA
 
-Ở lần kiểm tra đầu tiên, Wireshark ghi nhận truy vấn DNS loại `AAAA` cho tên miền `www.lab9.test`.
+Trong lần kiểm tra đầu tiên, Wireshark ghi nhận truy vấn loại `AAAA` của tên miền `www.lab9.test`.
 
-Kết quả Response:
+Phản hồi có:
 
 ```text
-Flags: Standard query response, No error
-Questions: 1
+Standard query response, No error
 Answer RRs: 0
 ```
 
-**Giải thích:**
+Nguyên nhân là tên miền đang được cấu hình bản ghi IPv4 loại A, không có bản ghi IPv6 loại AAAA.
 
-- `AAAA` là loại bản ghi dùng để phân giải tên miền thành địa chỉ IPv6.
-- Trong Forward Zone, tên miền `www.lab9.test` chỉ có bản ghi IPv4 loại `A`.
-- Vì không tồn tại bản ghi `AAAA`, phản hồi không chứa địa chỉ IPv6.
-- Đây không phải lỗi hoạt động của BIND9.
+Vì vậy, `Answer RRs: 0` trong trường hợp này không phải lỗi DNS-SERVER.
 
-Để kiểm thử đúng bản ghi IPv4, tiến hành gửi truy vấn loại `A`.
+### 5.3. Phân tích DNS Query loại A
 
-**Hình 5:** Gói DNS Response loại AAAA có `Answer RRs: 0`.
-
-#### 3.6.2. Kiểm tra DNS Query loại A
-
-Trên Windows 11, chạy:
+Trên Windows 11, gửi truy vấn:
 
 ```cmd
 nslookup -type=A www.lab9.test 10.9.0.10
 ```
 
-Trên Wireshark, sử dụng Display Filter:
+Trong Wireshark, sử dụng bộ lọc:
 
 ```text
 dns.qry.name == "www.lab9.test" && dns.qry.type == 1
@@ -429,28 +398,18 @@ dns.qry.name == "www.lab9.test" && dns.qry.type == 1
 Kết quả ghi nhận:
 
 ```text
-Source IP: 10.9.0.100
+Source IP:      10.9.0.100
 Destination IP: 10.9.0.10
+
 Protocol: DNS
 Transaction ID: 0x0002
 Query Name: www.lab9.test
 Query Type: A
 ```
 
-**Phân tích:**
+### 5.4. Phân tích DNS Response loại A
 
-- `10.9.0.100` là địa chỉ của Windows 11 Victim.
-- `10.9.0.10` là địa chỉ DNS-SERVER trên Kali.
-- `Transaction ID` là mã dùng để liên kết truy vấn với phản hồi tương ứng.
-- `Query Type A` xác định yêu cầu phân giải địa chỉ IPv4.
-
-**Hình 6:** DNS Query loại A từ Windows 11 gửi đến Kali.
-
-#### 3.6.3. Kiểm tra DNS Response loại A
-
-Sau khi DNS-SERVER nhận truy vấn, BIND9 gửi gói DNS Response đến Windows 11.
-
-Thông tin ghi nhận trên Wireshark:
+Wireshark ghi nhận DNS Response tương ứng:
 
 ```text
 Domain Name System (response)
@@ -458,70 +417,259 @@ Domain Name System (response)
 Transaction ID: 0x0002
 
 Flags:
-Standard query response, No error
+    Standard query response, No error
 
 Questions: 1
 Answer RRs: 1
-Authority RRs: 0
-Additional RRs: 0
 
 Queries:
-www.lab9.test: type A, class IN
+    www.lab9.test: type A, class IN
 
 Answers:
-www.lab9.test: type A, class IN, addr 172.16.6.10
+    www.lab9.test: type A, addr 172.16.6.10
 ```
 
-**Kết quả phân tích:**
+**Phân tích:**
 
-| Trường | Giá trị |
-|---|---|
-| Source IP | `10.9.0.10` |
-| Destination IP | `10.9.0.100` |
-| DNS Transaction ID | `0x0002` |
-| Query Name | `www.lab9.test` |
-| Query Type | A |
-| Response Status | No error |
-| Answer RRs | 1 |
-| Answer IP | `172.16.6.10` |
-| Response Time | Khoảng 376 microseconds |
+- Source IP của phản hồi: `10.9.0.10`.
+- Destination IP: `10.9.0.100`.
+- Transaction ID của Query và Response trùng nhau.
+- DNS Response chứa một bản ghi A.
+- Địa chỉ IP trả về là `172.16.6.10`.
 
-**Đánh giá:**
-
-Gói DNS Response có Transaction ID trùng với DNS Query tương ứng.
-
-BIND9 đã phản hồi thành công địa chỉ IPv4 `172.16.6.10` cho tên miền `www.lab9.test`.
-
-Kết quả chứng minh quá trình phân giải DNS giữa máy Windows 11 Victim và DNS-SERVER Kali Linux hoạt động chính xác.
-
-**Hình 7:** DNS Response loại A hiển thị `Answer RRs: 1` và `172.16.6.10`.
-
-### 3.7. Tổng kết các bước đã thành công
-
-| STT | Nội dung | Kết quả |
-|---|---|---|
-| 1 | Cài đặt và cấu hình BIND9 | Thành công |
-| 2 | Kiểm tra cấu hình `named-checkconf` | Thành công |
-| 3 | Kiểm tra Forward Zone | Thành công |
-| 4 | Kiểm tra Reverse Zone | Thành công |
-| 5 | Khởi động dịch vụ `named` | Thành công |
-| 6 | Kiểm tra phân giải DNS bằng `dig` | Thành công |
-| 7 | Kiểm tra cổng DNS 53 | Thành công |
-| 8 | Ping từ Windows đến DNS-SERVER | Thành công |
-| 9 | Phân giải DNS bằng `nslookup` | Thành công |
-| 10 | Bắt gói DNS Query bằng Wireshark | Thành công |
-| 11 | Bắt gói DNS Response loại A | Thành công |
-| 12 | Xác nhận DNS Response trả về `172.16.6.10` | Thành công |
-
-**Kết luận:** Phần cấu hình BIND9, Victim và DNS Baseline nội bộ đã hoàn thành, tạo nền tảng để tiếp tục thực hiện các kịch bản DNS Spoofing và Cache Poisoning trong môi trường cô lập.
+**Kết luận:** Quá trình phân giải DNS giữa Victim và DNS-SERVER đã được xác minh thành công bằng Wireshark.
 
 ---
 
-## 4. Các lỗi đã gặp và quá trình khắc phục (Troubleshooting)
+## 6. TASK 1 – HOSTS-FILE REDIRECTION (ĐÃ HOÀN THÀNH)
 
-### 4.1. Lỗi 1 – BIND9 báo unknown option 'zone'
+### 6.1. Mục tiêu
 
-**Lỗi gặp phải:**
+Task 1 mô phỏng tình huống file hosts trên máy Victim bị thay đổi, dẫn đến việc tên miền được phân giải sang địa chỉ IP không đúng với dữ liệu trên DNS-SERVER.
+
+Tên miền kiểm thử:
+
+`www.lab9.test`
+
+**Thông tin trước và sau khi thay đổi:**
+
+| Thành phần | Giá trị |
+|---|---|
+| DNS hợp lệ | `10.9.0.10` |
+| IP hợp lệ của www.lab9.test | `172.16.6.10` |
+| IP Fake Web | `10.9.0.200` |
+| Victim | `10.9.0.100` |
+
+Kết quả mong muốn là Windows 11 sử dụng địa chỉ `10.9.0.200` từ file hosts trong khi truy vấn trực tiếp DNS-SERVER vẫn trả về `172.16.6.10`.
+
+### 6.2. Chuẩn bị Fake Web trên Kali
+
+Sử dụng tài nguyên `03_ATTACKER`, trong đó có:
+
+- `fake_index.html`
+- `dns_spoof_lab9.py`
+- `README.txt`
+
+Trong Task 1 chỉ sử dụng file `fake_index.html`. Script `dns_spoof_lab9.py` dành cho các nhiệm vụ mô phỏng DNS Spoofing tiếp theo nên chưa được chạy.
+
+**Bước 1 – Thêm IP phụ cho Kali**
+
+Trên Kali Linux, thực hiện:
+
+```bash
+sudo ip addr add 10.9.0.200/24 dev eth0
+```
+
+IP phụ `10.9.0.200` được sử dụng cho Fake Web.
+
+Địa chỉ DNS-SERVER `10.9.0.10` được giữ nguyên.
+
+**Bước 2 – Chuẩn bị trang Fake Web**
+
+Tạo thư mục:
+
+```bash
+mkdir -p ~/LAB8_TASK1
+```
+
+Sao chép file `fake_index.html` từ bộ tài nguyên vào thư mục trên và đổi tên thành `index.html`.
+
+Nội dung trang mô phỏng:
+
+```html
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>LAB9 FAKE SITE</title>
+</head>
+<body style="font-family:Arial;background:#fff4f4">
+    <h1>LAB 9 - TRANG MÔ PHỎNG BỊ CHUYỂN HƯỚNG</h1>
+    <p>Đây là trang giả lập nội bộ 10.9.0.200.
+    Không thu thập tài khoản hay dữ liệu.</p>
+</body>
+</html>
+```
+
+**Bước 3 – Khởi động Fake Web**
+
+Sử dụng Python HTTP Server:
+
+```bash
+python3 -m http.server 8000 --bind 10.9.0.200 --directory "$HOME/LAB8_TASK1"
+```
+
+Sử dụng cổng `8000` nhằm tránh xung đột với các dịch vụ web đã cấu hình ở LAB 6–7.
+
+### 6.3. Kiểm tra Fake Web trước khi Attack
+
+Trên Windows 11, mở Microsoft Edge và truy cập:
+
+```text
+http://10.9.0.200:8000/
+```
+
+**Kết quả:** Trang `LAB9 FAKE SITE` hiển thị thành công với nội dung mô phỏng chuyển hướng.
+
+Điều này chứng minh Windows 11 đã kết nối được đến Fake Web trên Kali Linux.
+
+### 6.4. Sao lưu và thay đổi file hosts trên Victim
+
+Trên Windows 11, mở Command Prompt bằng quyền Administrator.
+
+**Sao lưu file hosts:**
+
+```cmd
+copy "%SystemRoot%\System32\drivers\etc\hosts" "%USERPROFILE%\Desktop\hosts.lab8.backup"
+```
+
+Kết quả thực tế:
+
+```text
+1 file(s) copied.
+```
+
+**Mở file hosts:**
+
+```cmd
+notepad "C:\Windows\System32\drivers\etc\hosts"
+```
+
+Sau đó thêm:
+
+```text
+10.9.0.200    www.lab9.test
+```
+
+Lưu file.
+
+Việc này tạo ánh xạ tên miền cục bộ trên Victim, khiến hệ điều hành có thể sử dụng IP `10.9.0.200` khi ứng dụng phân giải tên miền `www.lab9.test`.
+
+### 6.5. Kiểm tra kết quả chuyển hướng
+
+Sau khi thay đổi file hosts, tiến hành ba phép kiểm thử.
+
+**Kiểm thử 1 – Kiểm tra tên miền bằng PING**
+
+Trên Windows 11:
+
+```cmd
+ping -n 1 www.lab9.test
+```
+
+Kết quả thực tế:
+
+```text
+Pinging www.lab9.test [10.9.0.200] with 32 bytes of data:
+
+Reply from 10.9.0.200: bytes=32 time<1ms TTL=64
+
+Ping statistics for 10.9.0.200:
+    Packets: Sent = 1, Received = 1, Lost = 0 (0% loss)
+```
+
+**Đánh giá:**
+
+Tên miền `www.lab9.test` đã được Windows 11 phân giải sang IP `10.9.0.200`.
+
+Điều này chứng minh ánh xạ trong file hosts đang có hiệu lực.
+
+**Kiểm thử 2 – Kiểm tra DNS trực tiếp**
+
+Thực hiện:
+
+```cmd
+nslookup www.lab9.test 10.9.0.10
+```
+
+Kết quả thực tế:
+
+```text
+Server:  ns.lab9.test
+Address: 10.9.0.10
+
+Name:    www.lab9.test
+Address: 172.16.6.10
+```
+
+**Đánh giá:**
+
+DNS-SERVER BIND9 vẫn trả về địa chỉ IP hợp lệ `172.16.6.10`.
+
+Điều đó chứng minh dữ liệu DNS trên BIND9 không bị thay đổi bởi thao tác chỉnh sửa file hosts của Windows.
+
+**Kiểm thử 3 – Truy cập Fake Web bằng tên miền**
+
+Trên Windows 11, chạy:
+
+```cmd
+curl.exe --noproxy "*" http://www.lab9.test:8000/
+```
+
+Kết quả thực tế trả về HTML chứa:
+
+```html
+<title>LAB9 FAKE SITE</title>
+
+<h1>LAB 9 - TRANG MÔ PHỎNG BỊ CHUYỂN HƯỚNG</h1>
+```
+
+Trang web được phục vụ từ IP `10.9.0.200`, không phải từ IP DNS hợp lệ `172.16.6.10`.
+
+Tùy chọn `--noproxy "*"` được sử dụng để kết nối trực tiếp, tránh ảnh hưởng của cấu hình Web Proxy từ LAB 7.
+
+**Đánh giá:** Victim đã truy cập thành công Fake Web thông qua tên miền `www.lab9.test`.
+
+### 6.6. Tổng hợp kết quả Attack Task 1
+
+| STT | Nội dung kiểm thử | Kết quả thực tế | Trạng thái |
+|---|---|---|---|
+| 1 | Khởi động Fake Web | Hoạt động tại 10.9.0.200:8000 | Thành công |
+| 2 | Sao lưu file hosts | 1 file(s) copied | Thành công |
+| 3 | Thêm ánh xạ vào hosts | www.lab9.test → 10.9.0.200 | Thành công |
+| 4 | Ping tên miền | 10.9.0.200 | Thành công |
+| 5 | Ping đến Fake Web | 0% packet loss | Thành công |
+| 6 | NSLookup trực tiếp | 172.16.6.10 | Thành công |
+| 7 | CURL truy cập Fake Web | Trả về HTML mô phỏng | Thành công |
+| 8 | DNS-SERVER giữ bản ghi gốc | 172.16.6.10 | Thành công |
+
+### 6.7. Nhận xét kết quả Task 1
+
+Kết quả thực hành chứng minh file hosts có thể ảnh hưởng đến quá trình phân giải tên miền tại hệ điều hành Windows.
+
+Khi file hosts chứa ánh xạ `www.lab9.test` đến `10.9.0.200`, máy Victim đã sử dụng địa chỉ IP này để kết nối đến Fake Web.
+
+Trong khi đó, truy vấn trực tiếp đến BIND9 tại `10.9.0.10` vẫn trả về `172.16.6.10`.
+
+Điều này cho thấy việc thay đổi file hosts không đồng nghĩa với việc DNS-SERVER bị tấn công hoặc bị thay đổi dữ liệu.
+
+**Kết luận Task 1: HOSTS-file Redirection đã thực hiện thành công.**
+
+---
+
+## 7. Các lỗi đã gặp và quá trình khắc phục
+
+### 7.1. Lỗi cú pháp BIND9 – unknown option 'zone'
 
 Khi chạy:
 
@@ -529,50 +677,33 @@ Khi chạy:
 sudo named-checkconf
 ```
 
-Terminal hiển thị:
+Xuất hiện:
 
 ```text
 /etc/bind/named.conf.root-hints:2: unknown option 'zone'
 /etc/bind/named.conf:12: '}' expected near end of file
 ```
 
-**Nguyên nhân phân tích:**
-
-BIND9 không phân tích được cấu trúc cấu hình. Lỗi cho thấy có khả năng một khối cấu hình chưa được đóng đúng trước khi hệ thống đọc khai báo `zone`.
-
-Tiến hành kiểm tra:
-
-```bash
-sudo cat -n /etc/bind/named.conf
-sudo cat -n /etc/bind/named.conf.root-hints
-```
-
-Kết quả cho thấy file `named.conf` chứa các khai báo `include`, còn file `named.conf.root-hints` có khai báo root zone.
-
-Do đó, không trực tiếp xóa file `root-hints` mà tiếp tục kiểm tra các file cấu hình được include.
+**Nguyên nhân:** Cấu trúc file cấu hình BIND9 có khối chưa được đóng đúng, làm ảnh hưởng đến quá trình phân tích các file được include.
 
 **Cách khắc phục:**
 
-- Kiểm tra cấu trúc dấu `{` và `}`.
-- Kiểm tra dấu `;` trong các khối cấu hình.
-- Kiểm tra file `named.conf.local`.
-- Chạy lại `sudo named-checkconf` sau khi sửa.
+- Kiểm tra `named.conf`.
+- Kiểm tra `named.conf.root-hints`.
+- Kiểm tra `named.conf.options`.
+- Kiểm tra dấu `{`, `}` và `;` trong `named.conf.local`.
 
-**Kết quả:** BIND9 không còn báo lỗi cú pháp tổng thể.
+Sau khi sửa, `named-checkconf` không còn báo lỗi.
 
-**Hình 8:** Lỗi `unknown option 'zone'` và lỗi thiếu dấu đóng trong quá trình kiểm tra cấu hình.
+### 7.2. Lỗi thiếu dấu đóng trong named.conf.local
 
-### 4.2. Lỗi 2 – named.conf.local thiếu dấu đóng
-
-**Lỗi gặp phải:**
+Thông báo:
 
 ```text
 /etc/bind/named.conf.local:17: '}' expected near end of file
 ```
 
-**Nguyên nhân:**
-
-File `named.conf.local` có khối cấu hình chưa kết thúc đúng cú pháp, khiến BIND9 không thể đọc đầy đủ các khai báo zone.
+**Nguyên nhân:** Một khối zone chưa được đóng đúng cú pháp.
 
 **Cách khắc phục:**
 
@@ -582,43 +713,13 @@ Mở file:
 sudo nano /etc/bind/named.conf.local
 ```
 
-Chuẩn hóa cấu trúc ba zone:
+Kiểm tra và bổ sung dấu kết thúc `};` cho các khối zone.
 
-```conf
-zone "lab9.test" {
-    type master;
-    file "/etc/bind/db.lab9.test";
-};
+Đồng thời chỉnh Reverse Zone cho đúng mạng `10.9.0.0/24`.
 
-zone "0.9.10.in-addr.arpa" {
-    type master;
-    file "/etc/bind/db.10.9.0";
-};
+**Kết quả:** `named-checkconf` và `named-checkzone` đều kiểm tra thành công.
 
-zone "external.lab9.test" {
-    type forward;
-    forward only;
-    forwarders { 172.16.6.20; };
-};
-```
-
-Mỗi khối `zone` phải kết thúc bằng `};`.
-
-Đồng thời, chỉnh lại Reverse Zone thành `0.9.10.in-addr.arpa` để tương ứng mạng `10.9.0.0/24`.
-
-**Kiểm tra lại:**
-
-```bash
-sudo named-checkconf
-```
-
-**Kết quả:** Lệnh không báo lỗi, các file zone kiểm tra thành công.
-
-**Hình 9:** Lỗi thiếu dấu đóng `}` trong file `named.conf.local`.
-
-### 4.3. Lỗi 3 – Không tìm thấy dịch vụ bind9.service
-
-**Lỗi gặp phải:**
+### 7.3. Lỗi bind9.service not found
 
 Khi chạy:
 
@@ -629,485 +730,421 @@ sudo systemctl restart bind9
 Terminal hiển thị:
 
 ```text
-Failed to restart bind9.service: Unit bind9.service not found.
-Unit bind9.service could not be found.
+Failed to restart bind9.service:
+Unit bind9.service not found.
 ```
 
-**Nguyên nhân:**
-
-Trên phiên bản Kali Linux đang sử dụng, dịch vụ DNS được đăng ký trong systemd với tên `named.service` thay vì `bind9.service`.
+**Nguyên nhân:** Kali Linux đang sử dụng tên dịch vụ `named.service`.
 
 **Cách khắc phục:**
 
-Thay thế bằng:
-
 ```bash
 sudo systemctl restart named
-```
-
-Kiểm tra:
-
-```bash
 sudo systemctl status named --no-pager
 ```
 
 **Kết quả:**
 
 ```text
-named.service - BIND Domain Name Server
 Active: active (running)
 ```
 
-**Đánh giá:** Đây là lỗi sử dụng sai tên dịch vụ, không phải lỗi cài đặt BIND9.
+### 7.4. Cảnh báo DNSSEC và Resolver Timeout
 
-### 4.4. Lỗi/cảnh báo 4 – DNSSEC và Resolver không truy cập được DNS bên ngoài
-
-**Thông báo trong Terminal:**
+Khi khởi động BIND9, Terminal xuất hiện:
 
 ```text
-network unreachable resolving './DNSKEY/IN'
+network unreachable resolving
 
-managed-keys-zone: Unable to fetch DNSKEY set '.': timed out
+managed-keys-zone:
+Unable to fetch DNSKEY set '.': timed out
 
 resolver priming query complete: timed out
 ```
 
-**Nguyên nhân:**
+**Nguyên nhân:** DNS-SERVER không truy cập được đầy đủ các máy chủ DNS bên ngoài do điều kiện mạng thực hành.
 
-BIND9 được cấu hình có chức năng recursive DNS và DNSSEC Validation.
+**Cách kiểm tra:**
 
-Tuy nhiên, môi trường LAB 8 sử dụng mạng DNS-LAB cô lập, nên DNS-SERVER không thể truy cập đầy đủ các máy chủ DNS bên ngoài để lấy thông tin root zone hoặc dữ liệu DNSSEC.
+Sử dụng `dig` để kiểm tra các zone nội bộ.
 
-**Cách xử lý:**
+**Kết quả:** BIND9 vẫn phân giải thành công các tên miền `lab9.test`.
 
-- Kiểm tra trạng thái `named.service`.
-- Kiểm tra bản ghi thuộc zone nội bộ.
-- Sử dụng `dig` để xác nhận BIND9 vẫn phân giải được các tên miền `lab9.test`.
+Cảnh báo liên quan đến DNS bên ngoài chưa được xử lý triệt để nhưng không ảnh hưởng đến các kết quả kiểm thử DNS nội bộ.
 
-**Kết quả:**
-
-Mặc dù xuất hiện cảnh báo DNSSEC và DNS Resolver Timeout, dịch vụ BIND9 vẫn hoạt động bình thường đối với zone nội bộ.
-
-Các truy vấn:
-
-```bash
-dig @10.9.0.10 www.lab9.test +short
-dig @10.9.0.10 portal.lab9.test +short
-```
-
-đều trả về `172.16.6.10`.
-
-**Đánh giá:** Cảnh báo này chưa được xử lý về kết nối DNS bên ngoài nhưng không ảnh hưởng đến kết quả DNS Baseline nội bộ đã thực hiện.
-
-### 4.5. Lỗi 5 – Gõ sai lệnh nslookup trên Windows 11
+### 7.5. Lỗi Edge – ERR_PROXY_CONNECTION_FAILED
 
 **Hiện tượng:**
 
-Trong quá trình kiểm thử Windows 11, một lần nhập sai tên lệnh `nslookup` khiến CMD hiển thị thông báo lệnh không được nhận diện.
+Khi Windows 11 truy cập:
+
+```text
+http://10.9.0.200:8000/
+```
+
+Microsoft Edge hiển thị:
+
+```text
+You're not connected
+
+ERR_PROXY_CONNECTION_FAILED
+```
+
+**Nguyên nhân:**
+
+Windows 11 vẫn sử dụng cấu hình Manual Proxy từ LAB 7.
+
+Proxy không kết nối được khiến trình duyệt không thể truy cập Fake Web.
 
 **Cách khắc phục:**
 
-Nhập lại đúng cú pháp:
+Vào:
+
+`Settings → Network & Internet → Proxy`
+
+Tắt tạm thời **Use a proxy server**.
+
+Sau đó kiểm tra:
 
 ```cmd
-nslookup www.lab9.test 10.9.0.10
+curl.exe --noproxy "*" http://10.9.0.200:8000/
 ```
 
-**Kết quả:**
+**Kết quả:** Fake Web hiển thị thành công trong Edge và trả về HTML thông qua CURL.
 
-```text
-Name: www.lab9.test
-Address: 172.16.6.10
-```
-
-**Đánh giá:** Lỗi phát sinh do nhập sai cú pháp câu lệnh, không phải lỗi DNS-SERVER.
-
-### 4.6. Hiện tượng 6 – Wireshark hiển thị Answer RRs bằng 0
+### 7.6. Lỗi sao lưu hosts – Sai đường dẫn
 
 **Hiện tượng:**
 
-Trong lần bắt gói DNS đầu tiên, Wireshark ghi nhận DNS Response với:
+Trong quá trình sao lưu file hosts trên Windows 11, CMD báo:
 
 ```text
-Query Type: AAAA
-Answer RRs: 0
+The filename, directory name, or volume label syntax is incorrect.
 ```
 
-Ban đầu chưa xác định được địa chỉ IPv4 trong phần Answers.
+Và:
+
+```text
+The system cannot find the path specified.
+```
 
 **Nguyên nhân:**
 
-Gói DNS đang quan sát là truy vấn `AAAA`, dùng để hỏi địa chỉ IPv6.
+Nhập sai đường dẫn thư mục `drivers`, ví dụ `drive` hoặc `drives`.
 
-Tuy nhiên, tên miền `www.lab9.test` chỉ được cấu hình bản ghi IPv4 loại `A`.
+Đường dẫn chính xác là:
+
+```text
+C:\Windows\System32\drivers\etc\hosts
+```
 
 **Cách khắc phục:**
 
-Trên Windows 11, tạo truy vấn cụ thể loại A:
+Mở CMD bằng quyền Administrator và chạy:
+
+```cmd
+copy "%SystemRoot%\System32\drivers\etc\hosts" "%USERPROFILE%\Desktop\hosts.lab8.backup"
+```
+
+**Kết quả thực tế:**
+
+```text
+1 file(s) copied.
+```
+
+### 7.7. Nhầm lẫn khi phân tích DNS loại AAAA
+
+**Hiện tượng:**
+
+Trong Wireshark, DNS Response có `Answer RRs: 0`.
+
+**Nguyên nhân:**
+
+Đang quan sát bản ghi AAAA, trong khi tên miền chỉ được cấu hình bản ghi A.
+
+**Cách khắc phục:**
+
+Gửi truy vấn loại A:
 
 ```cmd
 nslookup -type=A www.lab9.test 10.9.0.10
 ```
 
-Trong Wireshark, sử dụng Filter:
+Sử dụng bộ lọc:
 
 ```text
 dns.qry.name == "www.lab9.test" && dns.qry.type == 1
 ```
 
-Chọn gói DNS Response và mở phần Answers.
-
-**Kết quả:**
-
-```text
-Answer RRs: 1
-
-www.lab9.test: type A, addr 172.16.6.10
-```
-
-**Đánh giá:** Đã phân tích đúng loại bản ghi DNS cần kiểm thử và bắt được phản hồi thành công.
-
-### 4.7. Những vấn đề chưa kiểm tra đầy đủ
-
-**1. Cấu hình pfSense DNSLAB**
-
-Mạng `10.9.0.0/24` giữa Kali và Windows hoạt động, nhưng chưa có ảnh xác nhận đầy đủ cấu hình interface DNSLAB và Firewall Rules cô lập trên pfSense.
-
-**2. Cấu hình LAB 6–7 sau khi chuyển đổi**
-
-Ảnh `ip -br addr` của Kali trong LAB 8 chỉ thể hiện IP `10.9.0.10/24`. Vì vậy chưa thể khẳng định các dịch vụ Nginx và Proxy trên IP cũ vẫn hoạt động.
-
-**3. DNS Forwarding đến AUTH-DNS**
-
-File cấu hình có khai báo Forwarding đến `172.16.6.20`, nhưng chưa triển khai dịch vụ AUTH-DNS mô phỏng nên chưa thể kiểm thử.
+**Kết quả:** DNS Response có `Answer RRs: 1`, trả về `172.16.6.10`.
 
 ---
 
-## 5. Trả lời câu hỏi phân tích trong LAB 8 (Phần L.1)
+## 8. Trả lời 10 câu hỏi phân tích LAB 8
 
-### Câu 1. Tại sao `/etc/hosts` có thể ảnh hưởng đến trình duyệt nhưng `dig @DNS-SERVER` vẫn trả kết quả DNS gốc?
+### Câu 1. Tại sao /etc/hosts có thể ảnh hưởng trình duyệt nhưng dig @DNS-SERVER vẫn trả kết quả DNS gốc?
 
-File `/etc/hosts` được dùng để ánh xạ tên miền sang địa chỉ IP ngay tại máy tính cục bộ.
+File hosts chứa ánh xạ tên miền sang IP được cấu hình cục bộ trên máy tính.
 
-Khi một ứng dụng sử dụng cơ chế phân giải tên miền của hệ điều hành, hệ thống có thể ưu tiên kiểm tra file hosts trước khi gửi truy vấn đến DNS Server, tùy theo cấu hình.
+Các ứng dụng sử dụng cơ chế phân giải tên miền của hệ điều hành có thể ưu tiên file hosts trước khi gửi truy vấn DNS.
 
-Ví dụ:
+Trong khi đó, `dig @DNS-SERVER` gửi truy vấn trực tiếp đến máy chủ DNS được chỉ định, không sử dụng ánh xạ hosts cục bộ.
 
-Nếu file hosts khai báo `www.lab9.test` trỏ đến `10.9.0.200`, trình duyệt có thể sử dụng địa chỉ này thay vì địa chỉ DNS gốc.
+Trong Task 1 đã thực hiện:
 
-Trong khi đó, lệnh:
+- Windows phân giải `www.lab9.test` thành `10.9.0.200`.
+- DNS-SERVER vẫn trả về `172.16.6.10`.
 
-```bash
-dig @10.9.0.10 www.lab9.test
-```
+Do đó, thay đổi hosts ảnh hưởng đến máy Victim nhưng không làm thay đổi dữ liệu của BIND9.
 
-sẽ gửi truy vấn trực tiếp đến DNS-SERVER `10.9.0.10`, không sử dụng bản ghi hosts của máy gọi.
+### Câu 2. Những trường nào của DNS/UDP phải khớp để một phản hồi giả có cơ hội được chấp nhận?
 
-Do đó, trình duyệt có thể bị chuyển hướng bởi file hosts, còn `dig` vẫn nhận địa chỉ hợp lệ từ BIND9.
+Một DNS Response giả muốn được chấp nhận cần phù hợp với truy vấn đang chờ xử lý.
 
-**Kết luận:** File hosts tác động đến việc phân giải tên miền tại máy cục bộ, còn lệnh `dig @DNS-SERVER` kiểm tra trực tiếp dữ liệu từ máy chủ DNS được chỉ định.
+Các trường quan trọng:
 
-### Câu 2. Những trường nào của DNS/UDP phải khớp để một phản hồi DNS giả có cơ hội được chấp nhận?
+1. Transaction ID của DNS Query.
+2. Địa chỉ IP nguồn và đích.
+3. UDP Source Port và Destination Port.
+4. Query Name.
+5. Query Type và Query Class.
+6. Cấu trúc DNS Response hợp lệ.
 
-Để một DNS Response giả có cơ hội được chấp nhận, thông tin của phản hồi phải phù hợp với DNS Query đang chờ xử lý.
+Ngoài ra, phản hồi phải đến khi giao dịch DNS còn hiệu lực.
 
-Các trường quan trọng gồm:
+Các resolver hiện đại có thể bổ sung nhiều cơ chế xác minh khác.
 
-1. **Transaction ID (TXID):** Mã định danh DNS Query và DNS Response phải khớp.
-2. **Source IP:** Phản hồi phải có địa chỉ nguồn phù hợp với DNS Server mà máy khách đang truy vấn.
-3. **Destination IP:** Phải là địa chỉ máy khách hoặc resolver đang chờ phản hồi.
-4. **UDP Source Port:** Phải phù hợp với cổng DNS Server.
-5. **UDP Destination Port:** Phải khớp với cổng nguồn được sử dụng trong truy vấn.
-6. **Query Name (QNAME):** Tên miền phải phù hợp với truy vấn ban đầu.
-7. **Query Type (QTYPE):** Loại bản ghi phải tương ứng với yêu cầu, chẳng hạn A hoặc AAAA.
+### Câu 3. Tại sao Task 2 chỉ ảnh hưởng Victim hiện tại, trong khi Task 3 có thể ảnh hưởng nhiều client dùng cùng resolver?
 
-Ngoài ra, phản hồi cần có cấu trúc hợp lệ và phải được nhận khi truy vấn vẫn còn hiệu lực.
+Task 2 – Direct DNS Spoofing nhắm phản hồi DNS giả trực tiếp đến một Victim đang thực hiện truy vấn.
 
-**Kết luận:** TXID, thông tin IP/UDP và nội dung truy vấn là các yếu tố quan trọng để resolver xác định DNS Response thuộc truy vấn nào. Tuy nhiên, việc các trường khớp không bảo đảm phản hồi giả được chấp nhận nếu resolver còn áp dụng các cơ chế bảo vệ khác.
+Task 3 – DNS Cache Poisoning nhắm vào bộ nhớ cache của DNS Resolver.
 
-### Câu 3. Tại sao Task 2 chỉ ảnh hưởng đến Victim hiện tại, trong khi Task 3 có thể ảnh hưởng nhiều client dùng cùng resolver?
+Nếu Resolver lưu một bản ghi sai, các client sử dụng chung Resolver có thể nhận cùng thông tin sai.
 
-**Task 2 – Direct DNS Spoofing:**
-
-Trong Direct DNS Spoofing, phản hồi giả nhắm trực tiếp đến máy Victim đang gửi truy vấn DNS.
-
-Do đó, tác động chủ yếu xảy ra với giao dịch DNS hoặc cache cục bộ của máy Victim.
-
-**Task 3 – DNS Cache Poisoning:**
-
-DNS Cache Poisoning nhắm vào bộ nhớ cache của máy chủ DNS Resolver.
-
-Nếu resolver chấp nhận và lưu một bản ghi sai, các client khác sử dụng chung resolver có thể tiếp tục nhận bản ghi sai này.
-
-**Kết luận:** Direct DNS Spoofing chủ yếu tác động vào máy nhận phản hồi trực tiếp, còn Cache Poisoning có thể mở rộng phạm vi ảnh hưởng đến nhiều client vì làm thay đổi dữ liệu trong cache DNS dùng chung.
+Vì vậy, Cache Poisoning có khả năng gây ảnh hưởng rộng hơn Direct DNS Spoofing.
 
 ### Câu 4. Vai trò của TTL trong DNS Cache Poisoning là gì?
 
-TTL (Time To Live) là giá trị quy định thời gian một bản ghi DNS có thể được lưu trong bộ nhớ cache.
+TTL – Time To Live – quy định khoảng thời gian một bản ghi DNS có thể tồn tại trong cache.
 
-Khi một DNS Resolver lưu bản ghi, TTL sẽ giảm dần theo thời gian.
+Nếu resolver đã lưu bản ghi không chính xác, bản ghi đó có thể tiếp tục được sử dụng cho đến khi TTL hết hạn, cache bị xóa hoặc bản ghi bị thay thế.
 
-Nếu cache chứa bản ghi không chính xác, bản ghi đó có thể tiếp tục được sử dụng cho đến khi TTL hết hạn, bản ghi bị thay thế hoặc cache được xóa.
-
-Ví dụ: Nếu một bản ghi có TTL là 120 giây, resolver có thể giữ bản ghi đó trong cache trong tối đa khoảng thời gian tương ứng, tùy chính sách cache.
-
-**Kết luận:** TTL ảnh hưởng đến thời gian tồn tại của bản ghi DNS trong cache. TTL không phải cơ chế xác minh bản ghi là đúng hay sai.
+TTL ảnh hưởng đến thời gian tồn tại của dữ liệu, không phải cơ chế kiểm tra bản ghi DNS có hợp lệ hay không.
 
 ### Câu 5. Tại sao VirtualBox Promiscuous Mode = Allow VMs cần thiết trong bài này?
 
-Trong mô hình LAB 8 gốc, Kali Attacker cần quan sát lưu lượng DNS giữa Victim và DNS-SERVER.
+Trong mô hình gốc, Kali Attacker cần quan sát lưu lượng DNS giữa Victim và DNS-SERVER.
 
-Thông thường, card mạng chỉ nhận các gói tin dành cho nó, cùng một số loại traffic đặc biệt như broadcast.
+Promiscuous Mode cho phép card mạng tiếp nhận thêm những gói tin không trực tiếp gửi đến nó, tùy khả năng của mạng ảo.
 
-Chế độ **Promiscuous Mode = Allow VMs** trong VirtualBox cho phép card mạng ảo nhận thêm lưu lượng giữa các máy ảo trong môi trường được cấu hình phù hợp.
+Chế độ Allow VMs trong VirtualBox giới hạn việc quan sát vào lưu lượng giữa các máy ảo.
 
-Điều này hỗ trợ việc quan sát DNS Query và DNS Response để phân tích Transaction ID, địa chỉ IP và UDP Port.
-
-So với Allow All, chế độ Allow VMs giới hạn phạm vi quan sát trong các máy ảo.
-
-**Liên hệ thực tế:** Trong LAB 8 đã thực hiện, Kali Linux đồng thời là DNS-SERVER và dùng VMware Workstation. Do vậy, Wireshark có thể quan sát trực tiếp gói DNS gửi đến Kali mà chưa cần triển khai Attacker độc lập.
+Trong mô hình thực tế đã thực hiện, Kali Linux đồng thời là DNS-SERVER nên Wireshark có thể bắt trực tiếp lưu lượng DNS đi đến máy này mà không cần Attacker độc lập.
 
 ### Câu 6. Vì sao LAB 8 dùng mạng DNSLAB riêng thay vì tấn công trực tiếp DC01 DNS của LAN-DOMAIN?
 
-Mạng DNSLAB riêng được sử dụng để bảo đảm an toàn cho môi trường thực hành.
+Mục đích là cô lập môi trường kiểm thử, hạn chế ảnh hưởng đến những dịch vụ đã triển khai trong LAB 6–7.
 
-Các lý do chính:
+DC01 DNS có thể phục vụ Active Directory, xác thực người dùng và phân giải các tên miền nội bộ.
 
-1. **Cô lập hoạt động kiểm thử:** Các thao tác mô phỏng không ảnh hưởng trực tiếp đến hệ thống mạng LAN-DOMAIN.
-2. **Bảo vệ Active Directory:** DC01 DNS phục vụ việc phân giải tên miền và xác thực trong hệ thống Windows Domain. Nếu bị thay đổi dữ liệu DNS có thể ảnh hưởng đến hoạt động đăng nhập và truy cập dịch vụ.
-3. **Hạn chế tác động ngoài phạm vi bài:** DNSLAB chỉ dành cho các máy tham gia thử nghiệm.
-4. **Thuận tiện khôi phục:** Có thể xóa cache, thay đổi cấu hình hoặc phục hồi snapshot mà không làm gián đoạn hệ thống cũ.
-5. **Dễ kiểm soát Firewall:** pfSense có thể áp dụng quy tắc giới hạn lưu lượng giữa DNSLAB với LAN, DMZ và MGMT.
+Nếu thực hiện các thao tác kiểm thử lên DNS thật của LAN-DOMAIN, hệ thống có thể bị gián đoạn.
 
-**Kết luận:** Việc sử dụng mạng riêng giúp mô phỏng các vấn đề bảo mật DNS trong môi trường kiểm soát, tránh gây ảnh hưởng đến hệ thống thật hoặc các bài LAB trước.
+DNSLAB giúp:
+
+- Kiểm soát các máy tham gia thực hành.
+- Giới hạn phạm vi ảnh hưởng.
+- Dễ dàng sao lưu và khôi phục.
+- Hạn chế tác động đến LAN, MGMT và DMZ.
 
 ### Câu 7. Khác nhau giữa Authoritative DNS, Recursive Resolver và Caching Resolver?
 
-**1. Authoritative DNS**
+**Authoritative DNS:** Lưu giữ dữ liệu DNS chính thức của các zone được quản lý và trả lời truy vấn dựa trên dữ liệu đó.
 
-Là máy chủ lưu trữ dữ liệu DNS chính thức của một zone.
+**Recursive Resolver:** Thực hiện việc tìm kiếm câu trả lời DNS thay cho client, có thể liên hệ các DNS Server khác.
 
-Khi nhận truy vấn thuộc zone mà nó quản lý, máy chủ có thể trả lời dựa trên dữ liệu đã khai báo.
+**Caching Resolver:** Lưu tạm các kết quả DNS để tăng tốc những truy vấn tiếp theo.
 
-Ví dụ: BIND9 đang quản lý zone `lab9.test`.
+Một máy chủ BIND9 có thể đảm nhiệm nhiều vai trò tùy theo cấu hình.
 
-**2. Recursive Resolver**
+### Câu 8. DNSSEC giải quyết vấn đề gì và vì sao zone .test unsigned không tự được bảo vệ?
 
-Là máy chủ tiếp nhận truy vấn từ client và thực hiện quá trình tìm kiếm câu trả lời DNS khi cần.
+DNSSEC sử dụng chữ ký số để hỗ trợ xác minh nguồn gốc và tính toàn vẹn của dữ liệu DNS.
 
-Recursive Resolver có thể truy vấn các DNS Server khác để lấy kết quả.
+Khi một zone được ký đúng cách và có chuỗi tin cậy hợp lệ, resolver có thể kiểm tra tính xác thực của các bản ghi.
 
-**3. Caching Resolver**
+Tuy nhiên, zone thử nghiệm `.test` trong LAB 8 chưa được triển khai DNSSEC Signing và chuỗi tin cậy tương ứng.
 
-Là máy chủ có khả năng lưu tạm kết quả DNS đã phân giải.
+Vì vậy, việc BIND9 bật `dnssec-validation auto` không tự động làm cho zone `.test` unsigned trở thành zone được DNSSEC bảo vệ.
 
-Khi một client khác gửi cùng truy vấn, resolver có thể trả lời từ cache thay vì thực hiện lại toàn bộ quá trình truy vấn.
+### Câu 9. Tại sao chỉ chặn UDP/53 là chưa đủ để kiểm soát DNS trong mạng hiện đại?
 
-**Bảng so sánh:**
+DNS không chỉ sử dụng UDP/53 mà còn có những phương thức khác:
 
-| Thành phần | Chức năng |
-|---|---|
-| Authoritative DNS | Cung cấp dữ liệu DNS chính thức cho zone |
-| Recursive Resolver | Tìm kiếm câu trả lời DNS thay cho client |
-| Caching Resolver | Lưu tạm kết quả DNS để tăng tốc truy vấn |
+- TCP/53.
+- DNS over TLS – DoT.
+- DNS over HTTPS – DoH.
+- DNS over QUIC – DoQ.
 
-**Kết luận:** Một máy chủ BIND9 có thể đảm nhiệm đồng thời các vai trò trên, tùy theo cấu hình.
+Do đó, việc chỉ chặn UDP/53 có thể không ngăn được những truy vấn DNS sử dụng giao thức hoặc cổng khác.
 
-### Câu 8. DNSSEC giải quyết vấn đề gì và vì sao zone `.test` unsigned trong LAB 8 không tự được bảo vệ?
-
-DNSSEC (Domain Name System Security Extensions) là tập hợp các cơ chế bổ sung bảo mật cho DNS.
-
-DNSSEC sử dụng chữ ký số để hỗ trợ kiểm tra:
-
-- Nguồn gốc dữ liệu DNS.
-- Tính toàn vẹn của bản ghi DNS.
-- Tính hợp lệ của dữ liệu dựa trên chuỗi tin cậy.
-
-DNSSEC giúp resolver phát hiện dữ liệu DNS bị thay đổi trái phép khi zone được ký và có chuỗi xác thực hợp lệ.
-
-Tuy nhiên, trong LAB 8, zone `lab9.test` là zone thử nghiệm chưa được cấu hình ký DNSSEC và chưa có chuỗi tin cậy tương ứng.
-
-Vì vậy, dù BIND9 được cấu hình:
-
-```conf
-dnssec-validation auto;
-```
-
-thì zone `lab9.test` không tự động trở thành một zone có chữ ký DNSSEC.
-
-**Kết luận:** DNSSEC giúp xác minh tính toàn vẹn và nguồn gốc dữ liệu DNS, nhưng cần cấu hình ký zone và thiết lập chuỗi tin cậy phù hợp mới có thể bảo vệ dữ liệu DNS của zone đó.
-
-### Câu 9. Tại sao chỉ chặn UDP/53 là chưa đủ nếu muốn kiểm soát DNS trong mạng hiện đại?
-
-DNS truyền thống thường sử dụng UDP cổng 53.
-
-Tuy nhiên, các hệ thống DNS hiện đại còn sử dụng nhiều giao thức khác như:
-
-- **TCP/53:** Dùng cho DNS trong một số trường hợp, chẳng hạn phản hồi lớn hoặc cần chuyển sang TCP.
-- **DNS over TLS (DoT):** Thường sử dụng TCP/853 để mã hóa kết nối DNS.
-- **DNS over HTTPS (DoH):** Truyền DNS qua HTTPS, thường trên cổng 443.
-- **DNS over QUIC (DoQ):** Thường sử dụng UDP/853.
-
-Nếu Firewall chỉ chặn UDP/53, máy khách vẫn có thể thực hiện các truy vấn DNS thông qua những giao thức khác.
-
-Ngoài ra, DNS có thể được truyền qua VPN hoặc một số cơ chế tunneling.
-
-**Kết luận:** Để kiểm soát DNS hiệu quả cần kết hợp Firewall Rules, chính sách DNS egress, kiểm soát ứng dụng và giám sát các giao thức DNS truyền thống cũng như DNS mã hóa.
+Cần kết hợp Firewall Rules, DNS egress control, chính sách ứng dụng và giám sát các giao thức DNS mã hóa.
 
 ### Câu 10. Nêu tối thiểu bốn biện pháp Hardening sau khi hoàn thành LAB.
 
-**Biện pháp 1 – Phân đoạn mạng bằng Firewall**
+**1. Giới hạn DNS Recursion:** Chỉ cho phép những client hoặc subnet được tin cậy sử dụng DNS Resolver.
 
-Sử dụng pfSense để giới hạn lưu lượng giữa DNSLAB với LAN-DOMAIN, DMZ và MGMT.
+**2. Phân đoạn mạng:** Sử dụng pfSense để cô lập DNSLAB với LAN, DMZ và MGMT theo nhu cầu truy cập.
 
-Chỉ cho phép các kết nối thực sự cần thiết đối với bài thực hành.
+**3. DNSSEC Validation:** Sử dụng DNSSEC cho các zone có chữ ký và chuỗi tin cậy hợp lệ.
 
-**Biện pháp 2 – Giới hạn DNS Recursion**
+**4. DNS COOKIE và Source-port Randomization:** Tăng khả năng chống lại các hình thức giả mạo phản hồi DNS.
 
-Trong BIND9, sử dụng:
+**5. Kiểm soát DNS Egress:** Quy định client được phép sử dụng DNS Resolver nào và kiểm soát các đường truyền DNS khác.
 
-```conf
-allow-query {
-    127.0.0.1;
-    10.9.0.0/24;
-};
+**6. Xóa DNS Cache sau kiểm thử:** Loại bỏ các bản ghi không còn phù hợp.
 
-allow-recursion {
-    127.0.0.1;
-    10.9.0.0/24;
-};
-```
+**7. Cập nhật BIND9 và hệ điều hành:** Hạn chế những lỗ hổng đã biết.
 
-Cấu hình này giới hạn những client được phép truy vấn và sử dụng chức năng recursive DNS.
-
-**Biện pháp 3 – Sử dụng DNSSEC và DNS COOKIE**
-
-Bật DNSSEC Validation và sử dụng DNS COOKIE trong môi trường phù hợp để hỗ trợ bảo vệ DNS.
-
-Sau khi kết thúc thực hành, cần loại bỏ những thiết lập giảm bảo vệ chỉ phục vụ kịch bản mô phỏng.
-
-**Biện pháp 4 – Kiểm soát DNS Egress**
-
-Cấu hình Firewall để client chỉ được truy vấn những DNS Resolver được cho phép.
-
-Kiểm soát cả TCP/UDP 53 và những phương thức DNS mã hóa theo chính sách hệ thống.
-
-**Biện pháp 5 – Xóa cache DNS sau thử nghiệm**
-
-Sau khi kiểm thử, có thể xóa cache để loại bỏ những bản ghi DNS không còn phù hợp.
-
-Trên BIND9:
-
-```bash
-sudo rndc flush
-```
-
-Trên Windows:
-
-```cmd
-ipconfig /flushdns
-```
-
-**Biện pháp 6 – Tắt Promiscuous Mode khi không sử dụng**
-
-Không tiếp tục bật chế độ quan sát lưu lượng mở rộng trên card mạng của Attacker sau khi kết thúc thực hành.
-
-**Biện pháp 7 – Cập nhật và giám sát hệ thống**
-
-Cập nhật BIND9, pfSense và hệ điều hành; kiểm tra nhật ký DNS thường xuyên để phát hiện dấu hiệu bất thường.
-
-**Kết luận:** Các biện pháp trên giúp giảm nguy cơ giả mạo DNS, hạn chế phạm vi tác động và nâng cao khả năng phát hiện sự cố.
-
-*Lưu ý: Đây là các biện pháp đề xuất theo nội dung Hardening của LAB 8, không phải toàn bộ những thao tác đã được thực nghiệm trong giai đoạn hiện tại.*
+**8. Giám sát DNS Logs:** Phát hiện truy vấn bất thường, phản hồi trùng lặp hoặc thay đổi không mong muốn.
 
 ---
 
-## 6. Các nội dung chưa thực hiện trong LAB 8
+## 9. Các nội dung chưa thực hiện
 
-Do giới hạn về số lượng máy ảo và mục tiêu chỉ thực hiện một phần bài lab, các nội dung sau chưa hoàn thành.
+### 9.1. AUTH-DNS mô phỏng
 
-### 6.1. Cấu hình đầy đủ Firewall Rules DNSLAB trên pfSense
+Chưa triển khai đầy đủ AUTH-DNS tại `172.16.6.20`.
 
-- Chưa có đầy đủ ảnh xác nhận các quy tắc Firewall DNSLAB.
-- Chưa kiểm thử toàn bộ chính sách cô lập giữa DNSLAB, LAN-DOMAIN và MGMT.
+Do đó, chưa hoàn thành DNS Baseline cho `www.external.lab9.test`.
 
-### 6.2. Triển khai AUTH-DNS mô phỏng
+### 9.2. Task 2 – Direct DNS Spoofing
 
-- Chưa triển khai dịch vụ DNS mô phỏng trên `172.16.6.20`.
-- Chưa xác nhận truy vấn `www.external.lab9.test` thông qua Forwarding.
-- Chưa kiểm tra độ trễ DNS mô phỏng.
+Chưa thực hiện mô phỏng tạo DNS Response giả trên đường truyền.
 
-### 6.3. Task 1 – HOSTS-file Redirection
+Chưa có máy Attacker độc lập để kiểm thử đúng theo mô hình tài liệu.
 
-Chưa thực hiện thử nghiệm thay đổi file hosts để chuyển hướng việc phân giải tên miền trên máy Victim.
+### 9.3. Task 3 – DNS Cache Poisoning
 
-### 6.4. Task 2 – Direct DNS Spoofing
+Chưa thực hiện mô phỏng đầu độc bộ nhớ cache của DNS Resolver.
 
-Chưa triển khai máy Kali Attacker độc lập tại `10.9.0.200` và chưa thực hiện mô phỏng phản hồi DNS giả.
+Chưa có minh chứng Resolver lưu bản ghi giả.
 
-### 6.5. Task 3 – DNS Cache Poisoning
+### 9.4. Khôi phục sau Task 1
 
-Chưa thực hiện mô phỏng làm thay đổi dữ liệu DNS Cache của resolver.
+Đã có hướng dẫn khôi phục file hosts, xóa DNS Cache và gỡ IP phụ của Kali.
 
-### 6.6. Khôi phục và Hardening sau Attack
+Tại thời điểm kết thúc thực hành, chưa có ảnh xác nhận đầy đủ các bước khôi phục đã được thực hiện.
 
-Chưa triển khai các kịch bản Attack nên chưa có kết quả thực nghiệm về quá trình khôi phục sau tấn công.
+Vì vậy, báo cáo không đánh dấu phần Restore là đã hoàn thành.
 
-**Đánh giá phạm vi:** Nội dung đã hoàn thành tập trung vào việc xây dựng, vận hành và xác minh DNS Baseline nội bộ. Tỷ lệ hoàn thành theo thang điểm của LAB 8 phụ thuộc vào yêu cầu đánh giá của giảng viên.
+### 9.5. Hardening sau Attack
 
----
+Chưa thực hiện đầy đủ các phép kiểm thử phòng thủ sau DNS Spoofing và Cache Poisoning.
 
-## 7. Kết luận
-
-Qua quá trình thực hành LAB 8 – Local DNS Attack, em đã triển khai thành công hệ thống DNS-SERVER BIND9 trên Kali Linux và kiểm thử khả năng phân giải tên miền từ Windows 11 trong môi trường VMware Workstation.
-
-Các nội dung đạt được gồm:
-
-1. Cài đặt và cấu hình BIND9 trên Kali Linux.
-2. Thiết lập Forward Zone và Reverse Zone cho mạng DNS-LAB.
-3. Kiểm tra cấu hình bằng `named-checkconf` và `named-checkzone`.
-4. Khởi động thành công dịch vụ `named.service`.
-5. Kiểm tra phân giải DNS bằng công cụ `dig`.
-6. Kết nối Windows 11 đến DNS-SERVER và thực hiện `nslookup`.
-7. Sử dụng Wireshark để bắt và phân tích các gói DNS Query và DNS Response.
-8. Xác nhận BIND9 phản hồi chính xác địa chỉ `172.16.6.10` đối với tên miền `www.lab9.test`.
-
-Trong quá trình thực hiện, em gặp một số lỗi như sai cú pháp file cấu hình BIND9, thiếu dấu đóng trong `named.conf.local`, sử dụng sai tên dịch vụ `bind9`, cảnh báo DNSSEC khi mạng không kết nối được đến DNS bên ngoài và nhầm lẫn giữa truy vấn DNS loại A với AAAA.
-
-Sau khi kiểm tra, phân tích và điều chỉnh cấu hình, các lỗi ảnh hưởng trực tiếp đến hoạt động DNS nội bộ đã được khắc phục.
-
-Kết quả thực hành cho thấy hệ thống DNS có thể tiếp nhận và xử lý truy vấn từ máy khách, đồng thời trả về địa chỉ IP chính xác theo dữ liệu đã cấu hình.
-
-Ngoài ra, thông qua Wireshark, em hiểu rõ hơn về quá trình trao đổi gói DNS, cấu trúc DNS Query/Response, Transaction ID, các loại bản ghi DNS và cách phân tích kết quả phản hồi.
-
-Mặc dù chưa thực hiện các nhiệm vụ DNS Spoofing và Cache Poisoning, kết quả hiện tại đã xây dựng được nền tảng cần thiết để tiếp tục thực hành các kịch bản tấn công và phòng thủ DNS trong môi trường mạng ảo cô lập.
+Các biện pháp Hardening trong phần câu hỏi phân tích được trình bày dưới dạng đề xuất kỹ thuật.
 
 ---
 
-## 8. Tài liệu tham khảo
+## 10. Tổng kết kết quả LAB 8
 
-1. **LAB8_Local_DNS_Attack_pfSense_2026.docx** – Tài liệu hướng dẫn thực hành Local DNS Attack.
-2. **LAB6_HKPhong_1150070034.docx** – Báo cáo LAB 6: Xác thực Active Directory và chính sách truy cập trên pfSense.
-3. **LAB7_HKPhong_1150070034.docx** – Báo cáo LAB 7: Xây dựng chính sách Web Protection trên mô hình pfSense + Web Proxy.
-4. **01_DNS_SERVER** – Bộ tài nguyên cấu hình DNS-SERVER BIND9 gồm các file `named.conf.options`, `named.conf.local`, `db.lab9.test`, `db.10.9.0` và `README.txt`.
-5. **Wireshark** – Công cụ phân tích gói tin mạng và giao thức DNS.
-6. **BIND9** – Dịch vụ DNS được sử dụng để cấu hình và kiểm thử Forward/Reverse DNS.
-
----
-
-## 9. Danh sách hình ảnh minh chứng
-
-| STT | Tên hình | Nội dung |
+| STT | Nội dung | Trạng thái |
 |---|---|---|
-| Hình 1 | Kiểm tra BIND9 | Cấu hình hợp lệ và dịch vụ `named` chạy thành công |
-| Hình 2 | Kiểm tra DIG | Phân giải Forward và Reverse DNS |
-| Hình 3 | Kiểm tra IP và Port 53 | Kali có IP `10.9.0.10` và BIND9 lắng nghe cổng 53 |
-| Hình 4 | Windows 11 DNS Test | Ping và NSLookup thành công |
-| Hình 5 | DNS AAAA Response | Phản hồi AAAA không có bản ghi trả lời |
-| Hình 6 | DNS Query A | Windows 11 gửi DNS Query đến Kali |
-| Hình 7 | DNS Response A | BIND9 trả về `172.16.6.10` |
-| Hình 8 | Lỗi named-checkconf | `unknown option 'zone'` |
-| Hình 9 | Lỗi named.conf.local | Thiếu dấu đóng cấu hình |
+| 1 | Tạo mạng DNSLAB | Đã cấu hình |
+| 2 | Cấu hình DNSLAB trên pfSense | Đã cấu hình, chưa kiểm thử đầy đủ rules |
+| 3 | Cài đặt BIND9 | Thành công |
+| 4 | Cấu hình Forward Zone | Thành công |
+| 5 | Cấu hình Reverse Zone | Thành công |
+| 6 | Kiểm tra named-checkconf | Thành công |
+| 7 | Kiểm tra named-checkzone | Thành công |
+| 8 | Kiểm tra DNS bằng DIG | Thành công |
+| 9 | Windows Ping DNS-SERVER | Thành công |
+| 10 | Windows NSLookup | Thành công |
+| 11 | Wireshark DNS Query/Response | Thành công |
+| 12 | Chuẩn bị Fake Web | Thành công |
+| 13 | Task 1 – HOSTS-file Redirection | Thành công |
+| 14 | Task 1 – Kiểm tra DNS gốc vẫn giữ nguyên | Thành công |
+| 15 | Khôi phục sau Task 1 | Chưa có ảnh xác nhận |
+| 16 | Task 2 – Direct DNS Spoofing | Chưa thực hiện |
+| 17 | Task 3 – DNS Cache Poisoning | Chưa thực hiện |
+| 18 | Hardening sau tấn công | Chưa thực hiện |
 
-**Kết thúc báo cáo LAB 8 – Local DNS Attack.**
-**link YT:https://www.youtube.com/channel/UCUsXIWdZCNjI1o2EzL0ijhA**
+---
+
+## 11. Kết luận
+
+Qua quá trình thực hành LAB 8 – Local DNS Attack, em đã xây dựng và kiểm thử thành công DNS-SERVER BIND9 trên Kali Linux trong môi trường VMware Workstation.
+
+Hệ thống sử dụng mạng DNSLAB `10.9.0.0/24`, với Kali đóng vai trò DNS-SERVER và Windows 11 đóng vai trò Victim.
+
+Các truy vấn DNS bằng `dig` và `nslookup` đều trả về bản ghi đúng theo cấu hình.
+
+Đồng thời, thông qua Wireshark, em đã quan sát và phân tích được quá trình trao đổi DNS Query và DNS Response, bao gồm Transaction ID, địa chỉ IP, loại bản ghi và kết quả phản hồi.
+
+Đặc biệt, em đã thực hiện thành công **Task 1 – HOSTS-file Redirection**.
+
+Trong Task 1, file hosts của Windows 11 được thay đổi để ánh xạ tên miền `www.lab9.test` đến địa chỉ IP mô phỏng `10.9.0.200`.
+
+Kết quả thực nghiệm cho thấy:
+
+- Lệnh Ping phân giải tên miền thành IP `10.9.0.200`.
+- Lệnh CURL truy cập thành công Fake Web thông qua tên miền.
+- Truy vấn trực tiếp đến BIND9 vẫn trả về địa chỉ IP hợp lệ `172.16.6.10`.
+
+Qua đó, em nhận thấy việc thay đổi file hosts có thể gây chuyển hướng truy cập trên máy tính cục bộ mà không cần thay đổi dữ liệu trên DNS-SERVER.
+
+Trong quá trình thực hành, em cũng gặp và xử lý được nhiều lỗi như sai cú pháp cấu hình BIND9, thiếu dấu đóng zone, nhầm tên dịch vụ `bind9` với `named`, lỗi Proxy trên Windows 11 và sai đường dẫn file hosts.
+
+Các kết quả trên giúp em hiểu rõ hơn về quá trình hoạt động của DNS, cơ chế phân giải tên miền của hệ điều hành và rủi ro bảo mật khi file hosts bị chỉnh sửa trái phép.
+
+Do giới hạn môi trường và phạm vi thực hành, em chưa triển khai Task 2 – Direct DNS Spoofing và Task 3 – DNS Cache Poisoning.
+
+Tuy nhiên, những nội dung đã hoàn thành cung cấp nền tảng để tiếp tục nghiên cứu các hình thức tấn công DNS và các biện pháp phòng thủ trong môi trường mạng ảo cô lập.
+
+---
+
+## 12. Danh sách ảnh minh chứng
+
+| Hình | Nội dung |
+|---|---|
+| Hình 1 | Cấu hình VMnet4 Host-only trên VMware |
+| Hình 2 | Interface DNSLAB trên pfSense |
+| Hình 3 | Firewall Rules DNSLAB |
+| Hình 4 | Kiểm tra BIND9 bằng named-checkconf |
+| Hình 5 | Kiểm tra Forward Zone và Reverse Zone |
+| Hình 6 | Trạng thái named.service đang hoạt động |
+| Hình 7 | Kết quả DIG trên Kali |
+| Hình 8 | Windows 11 Ping và NSLookup thành công |
+| Hình 9 | Wireshark bắt DNS Query loại A |
+| Hình 10 | Wireshark bắt DNS Response loại A |
+| Hình 11 | Lỗi cấu hình BIND9 trong quá trình thực hành |
+| Hình 12 | Kali chuẩn bị Fake Web tại 10.9.0.200 |
+| Hình 13 | Windows truy cập LAB9 Fake Site |
+| Hình 14 | Lỗi Proxy Connection Failed và quá trình xử lý |
+| Hình 15 | Sao lưu và chỉnh sửa file hosts |
+| Hình 16 | Task 1 – Ping www.lab9.test trả 10.9.0.200 |
+| Hình 17 | Task 1 – NSLookup vẫn trả 172.16.6.10 |
+| Hình 18 | Task 1 – CURL truy cập Fake Web thành công |
+
+Các ảnh minh chứng phải được lấy từ kết quả thực hành thực tế trên máy ảo. Chỉ sử dụng những hình đã chụp được; không thay thế bằng ảnh minh họa của tài liệu hướng dẫn.
+
+---
+
+## 13. Tài liệu tham khảo
+
+1. Tài liệu hướng dẫn LAB 8 – Local DNS Attack: DNS Spoofing và DNS Cache Poisoning trong mạng ảo cô lập.
+2. Tài liệu LAB 6 – Mô hình pfSense và hệ thống mạng.
+3. Tài liệu LAB 7 – Web Protection trên mô hình pfSense và Web Proxy.
+4. Bộ tài nguyên `01_DNS_SERVER` – Cấu hình BIND9.
+5. Bộ tài nguyên `03_ATTACKER` – Script DNS Spoofing và Fake Web mô phỏng.
+6. ISC BIND 9 Documentation – https://bind9.readthedocs.io/
+7. Wireshark Documentation – https://www.wireshark.org/docs/
+8. Netgate pfSense Documentation – https://docs.netgate.com/pfsense/en/latest/
+
+---
+
+**KẾT THÚC BÁO CÁO LAB 8 – LOCAL DNS ATTACK**
+
+**Trạng thái:** Đã hoàn thành DNS Baseline nội bộ và Task 1 – HOSTS-file Redirection. Chưa thực hiện Task 2 và Task 3.
+
+**LINK YT:** https://www.youtube.com/channel/UCUsXIWdZCNjI1o2EzL0ijhA.
