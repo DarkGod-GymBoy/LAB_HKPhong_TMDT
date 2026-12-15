@@ -34,8 +34,8 @@ Một số bài cần quyền bắt gói phù hợp và Npcap. Chỉ chạy ARP 
 | 3 | Có mã bắt TCP trên loopback và in thông tin hai đầu kết nối/cờ TCP. Chưa có kết quả bắt tay hoặc ảnh chạy được cung cấp để xác nhận thực nghiệm. | Hoàn thành |
 | 4 | Có mã kiểm tra cổng trên localhost và phân loại OPEN/CLOSED/UNKNOWN. Chưa có kết quả trước/sau khi dừng web server được cung cấp. | Hoàn thành |
 | 5 | Có mã lưu Echo Request và sửa payload trên bản sao ngoại tuyến, tính lại checksum rồi ghi PCAP. Hai PCAP đã được kiểm tra ngoại tuyến; chương trình không gửi gói đã sửa lên mạng. | Hoàn thành  |
-| 6 | Có chương trình thu thập CPU, RAM, ổ đĩa, bộ đếm mạng và tiến trình; nhật ký có ba mẫu. Có bản tạo thông báo CPU/RAM ngoại tuyến. | Hoàn thành theo phương án ngoại tuyến |
-| Mở rộng | Giao diện Tkinter kiểm tra cổng chưa được triển khai. Bản tin ngoại tuyến hiện chưa bổ sung thông tin ổ đĩa. |  hoàn thành |
+| 6 | Có chương trình thu thập CPU, RAM, ổ đĩa, bộ đếm mạng và tiến trình; nhật ký có ba mẫu. Có bản tạo thông báo CPU/RAM ngoại tuyến. | Phần A và Hoàn thành theo phương án ngoại tuyến |
+| Mở rộng | Giao diện Tkinter kiểm tra cổng chưa được triển khai. Bản tin ngoại tuyến hiện chưa bổ sung thông tin ổ đĩa. |  Chưa hoàn thành |
 
 ### Những việc chưa được xác nhận hoặc chưa làm
 
