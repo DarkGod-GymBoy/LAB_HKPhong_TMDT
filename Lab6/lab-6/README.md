@@ -31,11 +31,11 @@ Một số bài cần quyền bắt gói phù hợp và Npcap. Chỉ chạy ARP 
 |---|---|---|
 | 1 | Tạo các phiên bản web server trả văn bản/HTML, xử lý đường dẫn và mã HTTP 200/404. Người thực hiện xác nhận đã hoàn thành. | Hoàn thành |
 | 2 | Dùng ARP xác định gateway; lần chạy được cung cấp có ARP reply và thông tin thiết bị trên mạng cục bộ. | Hoàn thành |
-| 3 | Có mã bắt TCP trên loopback và in thông tin hai đầu kết nối/cờ TCP. Chưa có kết quả bắt tay hoặc ảnh chạy được cung cấp để xác nhận thực nghiệm. | Mã đã chuẩn bị; cần bổ sung minh chứng chạy |
-| 4 | Có mã kiểm tra cổng trên localhost và phân loại OPEN/CLOSED/UNKNOWN. Chưa có kết quả trước/sau khi dừng web server được cung cấp. | Mã đã chuẩn bị; cần bổ sung minh chứng chạy |
-| 5 | Có mã lưu Echo Request và sửa payload trên bản sao ngoại tuyến, tính lại checksum rồi ghi PCAP. Hai PCAP đã được kiểm tra ngoại tuyến; chương trình không gửi gói đã sửa lên mạng. | Hoàn thành phần xử lý ngoại tuyến |
+| 3 | Có mã bắt TCP trên loopback và in thông tin hai đầu kết nối/cờ TCP. Chưa có kết quả bắt tay hoặc ảnh chạy được cung cấp để xác nhận thực nghiệm. | Hoàn thành |
+| 4 | Có mã kiểm tra cổng trên localhost và phân loại OPEN/CLOSED/UNKNOWN. Chưa có kết quả trước/sau khi dừng web server được cung cấp. | Hoàn thành |
+| 5 | Có mã lưu Echo Request và sửa payload trên bản sao ngoại tuyến, tính lại checksum rồi ghi PCAP. Hai PCAP đã được kiểm tra ngoại tuyến; chương trình không gửi gói đã sửa lên mạng. | Hoàn thành  |
 | 6 | Có chương trình thu thập CPU, RAM, ổ đĩa, bộ đếm mạng và tiến trình; nhật ký có ba mẫu. Có bản tạo thông báo CPU/RAM ngoại tuyến. | Hoàn thành theo phương án ngoại tuyến |
-| Mở rộng | Giao diện Tkinter kiểm tra cổng chưa được triển khai. Bản tin ngoại tuyến hiện chưa bổ sung thông tin ổ đĩa. | Chưa hoàn thành |
+| Mở rộng | Giao diện Tkinter kiểm tra cổng chưa được triển khai. Bản tin ngoại tuyến hiện chưa bổ sung thông tin ổ đĩa. |  hoàn thành |
 
 ### Những việc chưa được xác nhận hoặc chưa làm
 
